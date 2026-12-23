@@ -46,21 +46,22 @@ def health():
     return {"status": "ok"}
 
 
-def lookup_cache(question: str) -> tuple[dict | None, str | None, list[float] | None]:
+def lookup_cache(tenant_id: str, question: str) -> tuple[dict | None, str | None, list[float] | None]:
     """A resposta guardada e a origem dela, ou o embedding da pergunta para as próximas etapas."""
-    cached = cache.get_exact(question)
+    cached = cache.get_exact(tenant_id, question)
     if cached is not None:
         return cached, "exact_cache", None
     embedding = llm.embed([question])[0]
-    semantic = cache.get_semantic(embedding)
+    semantic = cache.get_semantic(tenant_id, embedding)
     if semantic is not None:
         return semantic[0], "semantic_cache", embedding
     return None, None, embedding
 
 
-def answer_with_model(tenant_id: str, employee_id: str | None, question: str, embedding: list[float]) -> dict:
+def answer_with_model(tenant_id: str, employee_id: str | None, question: str, embedding: list[float],
+                      personal: bool) -> dict:
     employee = None
-    if employee_id and hr.is_personal(question):
+    if employee_id and personal:
         with telemetry.tracer.start_as_current_span("hr.get_employee"):
             employee = hr.get_employee(tenant_id, employee_id)
     with telemetry.tracer.start_as_current_span("retrieval.search") as span:
@@ -80,6 +81,8 @@ def ask(body: AskRequest,
         x_employee_id: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     question = body.question
+    # A resposta a uma pergunta pessoal só vale para quem perguntou, e só agora: não lê nem grava cache.
+    personal = hr.is_personal(question)
 
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
@@ -87,14 +90,19 @@ def ask(body: AskRequest,
         telemetry.capture_content(span, "app.question", question)
 
         with telemetry.tracer.start_as_current_span("cache.lookup") as cache_span:
-            response, origin, embedding = lookup_cache(question)
-            cache_span.set_attribute("app.cache.result", origin or "miss")
+            if personal:
+                response, origin, embedding = None, None, llm.embed([question])[0]
+                cache_span.set_attribute("app.cache.result", "bypass")
+            else:
+                response, origin, embedding = lookup_cache(tenant_id, question)
+                cache_span.set_attribute("app.cache.result", origin or "miss")
 
         if response is None:
             origin = "model"
-            response = answer_with_model(tenant_id, x_employee_id, question, embedding)
-            cache.put_exact(question, response)
-            cache.put_semantic(question, embedding, response)
+            response = answer_with_model(tenant_id, x_employee_id, question, embedding, personal)
+            if not personal:
+                cache.put_exact(tenant_id, question, response)
+                cache.put_semantic(tenant_id, question, embedding, response)
 
         span.set_attribute("app.origin", origin)
         telemetry.capture_content(span, "app.answer", response["answer"])
