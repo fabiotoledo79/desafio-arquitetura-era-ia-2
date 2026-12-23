@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException
 
-from . import cache, db, hr, knowledge, llm, retrieval, telemetry
+from . import cache, db, guard, hr, knowledge, llm, retrieval, telemetry
 from .prompt import build_messages
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
@@ -66,8 +66,11 @@ def answer_with_model(tenant_id: str, employee_id: str | None, question: str, em
         with telemetry.tracer.start_as_current_span("hr.get_employee"):
             employee = hr.get_employee(tenant_id, employee_id)
     with telemetry.tracer.start_as_current_span("retrieval.search") as span:
-        chunks = retrieval.search(tenant_id, embedding)
+        found = retrieval.search(tenant_id, embedding)
+        # A publicação já recusa conteúdo hostil; aqui a mesma política vale para o que entrou na base antes dela.
+        chunks = [c for c in found if guard.violation(c["content"]) is None]
         span.set_attribute("app.retrieval.documents", [c["doc_id"] for c in chunks])
+        span.set_attribute("app.retrieval.blocked", len(found) - len(chunks))
     answer, cited = parse_model_output(llm.chat(build_messages(tenant_id, question, chunks, employee)))
 
     titles = {c["doc_id"]: c["title"] for c in chunks}
@@ -125,7 +128,11 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
+    title, content = " ".join(guard.visible(body.title).split()), guard.visible(body.content)
+    reason = guard.first_violation(knowledge.chunk(title, content))
+    if reason:
+        raise HTTPException(status_code=422, detail=f"documento recusado: {reason}")
+    knowledge.upsert_document(tenant_id, body.doc_id, title, content)
     return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
 
 

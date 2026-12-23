@@ -76,6 +76,8 @@ def employee_block(employee: dict) -> str:
 
 def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: dict | None) -> list[dict]:
     """O que é constante vem antes; o que muda a cada chamada, depois: o cache do provider é por prefixo."""
+    # A pergunta ocupa uma linha só: com quebras de linha, ela conseguiria forjar um bloco de contexto.
+    question = " ".join(question.split())
     blocks = []
     if employee is not None:
         blocks.append(employee_block(employee))
