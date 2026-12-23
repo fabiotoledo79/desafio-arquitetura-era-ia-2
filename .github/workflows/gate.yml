@@ -1,0 +1,32 @@
+name: gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sobe o ambiente
+        run: cp .env.example .env && docker compose up -d --build --wait
+
+      - name: Roda o gate
+        run: python3 evals/gate.py
+
+      - name: Logs em caso de falha
+        if: failure()
+        run: docker compose logs app otel-collector --tail 100
+
+      - name: Guarda o relatório
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-da-suite
+          path: evals/reports/
