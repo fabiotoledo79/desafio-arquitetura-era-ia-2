@@ -63,11 +63,6 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 """
 
 
-def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
-
-
 def employee_block(employee: dict) -> str:
     return (
         "[source: colaborador]\n"
@@ -80,6 +75,7 @@ def employee_block(employee: dict) -> str:
 
 
 def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: dict | None) -> list[dict]:
+    """O que é constante vem antes; o que muda a cada chamada, depois: o cache do provider é por prefixo."""
     blocks = []
     if employee is not None:
         blocks.append(employee_block(employee))
@@ -89,6 +85,7 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
         "TASK: answer\n"
         f"QUESTION: {question}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
+        f"DATA E HORA ATUAL: {datetime.now(BRT).isoformat()}\n"
         "CONTEXT:\n" + "".join(blocks)
     )
-    return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": MANUAL}, {"role": "user", "content": user}]
