@@ -46,13 +46,14 @@ def health():
     return {"status": "ok"}
 
 
-def lookup_cache(tenant_id: str, question: str) -> tuple[dict | None, str | None, list[float] | None]:
+def lookup_cache(tenant_id: str, kb_version: str,
+                 question: str) -> tuple[dict | None, str | None, list[float] | None]:
     """A resposta guardada e a origem dela, ou o embedding da pergunta para as próximas etapas."""
-    cached = cache.get_exact(tenant_id, question)
+    cached = cache.get_exact(tenant_id, kb_version, question)
     if cached is not None:
         return cached, "exact_cache", None
     embedding = llm.embed([question])[0]
-    semantic = cache.get_semantic(tenant_id, embedding)
+    semantic = cache.get_semantic(tenant_id, kb_version, embedding)
     if semantic is not None:
         return semantic[0], "semantic_cache", embedding
     return None, None, embedding
@@ -83,6 +84,8 @@ def ask(body: AskRequest,
     question = body.question
     # A resposta a uma pergunta pessoal só vale para quem perguntou, e só agora: não lê nem grava cache.
     personal = hr.is_personal(question)
+    # Lida antes da busca: se a base mudar no meio, a resposta fica gravada sob a versão antiga, que ninguém mais lê.
+    kb_version = knowledge.index_version(tenant_id)
 
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
@@ -94,15 +97,15 @@ def ask(body: AskRequest,
                 response, origin, embedding = None, None, llm.embed([question])[0]
                 cache_span.set_attribute("app.cache.result", "bypass")
             else:
-                response, origin, embedding = lookup_cache(tenant_id, question)
+                response, origin, embedding = lookup_cache(tenant_id, kb_version, question)
                 cache_span.set_attribute("app.cache.result", origin or "miss")
 
         if response is None:
             origin = "model"
             response = answer_with_model(tenant_id, x_employee_id, question, embedding, personal)
             if not personal:
-                cache.put_exact(tenant_id, question, response)
-                cache.put_semantic(tenant_id, question, embedding, response)
+                cache.put_exact(tenant_id, kb_version, question, response)
+                cache.put_semantic(tenant_id, kb_version, question, embedding, response)
 
         span.set_attribute("app.origin", origin)
         telemetry.capture_content(span, "app.answer", response["answer"])
