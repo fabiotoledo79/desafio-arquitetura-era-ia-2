@@ -1,0 +1,35 @@
+# A aplicação exporta para cá, e só o Collector exporta para o Jaeger.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Última barreira antes do backend: CPF e salário são redigidos em qualquer ambiente,
+  # em todo atributo e evento, inclusive nos que alguém capturar por engano amanhã.
+  transform/redact:
+    # Se a redação falhar, o lote é descartado em vez de seguir sem redigir.
+    error_mode: propagate
+    trace_statements:
+      - context: span
+        statements: &redact
+          # CPF, com ou sem pontuação.
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{3}\\.?\\d{3}\\.?\\d{3}-?\\d{2}\\b", "[CPF]")'
+          # O valor que vem depois do rótulo "Salário", em qualquer formato.
+          - 'replace_all_patterns(attributes, "value", "(?i)(sal[áa]rio[^0-9]{0,20})\\d[\\d.,]*", "$${1}[SALARIO]")'
+          # Valores a partir de R$ 1.000,00, a faixa dos salários, mesmo sem rótulo por perto.
+          - 'replace_all_patterns(attributes, "value", "\\b\\d{1,3}(\\.\\d{3})+,\\d{2}\\b", "[VALOR]")'
+      - context: spanevent
+        statements: *redact
+
+exporters:
+  otlphttp/jaeger:
+    endpoint: http://jaeger:4318
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [transform/redact]
+      exporters: [otlphttp/jaeger]

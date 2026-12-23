@@ -46,6 +46,34 @@ def health():
     return {"status": "ok"}
 
 
+def lookup_cache(question: str) -> tuple[dict | None, str | None, list[float] | None]:
+    """A resposta guardada e a origem dela, ou o embedding da pergunta para as próximas etapas."""
+    cached = cache.get_exact(question)
+    if cached is not None:
+        return cached, "exact_cache", None
+    embedding = llm.embed([question])[0]
+    semantic = cache.get_semantic(embedding)
+    if semantic is not None:
+        return semantic[0], "semantic_cache", embedding
+    return None, None, embedding
+
+
+def answer_with_model(tenant_id: str, employee_id: str | None, question: str, embedding: list[float]) -> dict:
+    employee = None
+    if employee_id and hr.is_personal(question):
+        with telemetry.tracer.start_as_current_span("hr.get_employee"):
+            employee = hr.get_employee(tenant_id, employee_id)
+    with telemetry.tracer.start_as_current_span("retrieval.search") as span:
+        chunks = retrieval.search(tenant_id, embedding)
+        span.set_attribute("app.retrieval.documents", [c["doc_id"] for c in chunks])
+    answer, cited = parse_model_output(llm.chat(build_messages(tenant_id, question, chunks, employee)))
+
+    titles = {c["doc_id"]: c["title"] for c in chunks}
+    sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
+               if doc_id in titles]
+    return {"answer": answer, "sources": sources}
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(body: AskRequest,
         x_tenant_id: str | None = Header(default=None),
@@ -56,42 +84,21 @@ def ask(body: AskRequest,
     with telemetry.tracer.start_as_current_span("ask") as span:
         span.set_attribute("app.tenant_id", tenant_id)
         span.set_attribute("app.employee_id", x_employee_id or "")
-        span.set_attribute("app.question", question)
+        telemetry.capture_content(span, "app.question", question)
 
-        cached = cache.get_exact(question)
-        if cached is not None:
-            span.set_attribute("app.origin", "exact_cache")
-            return {**cached, "origin": "exact_cache"}
+        with telemetry.tracer.start_as_current_span("cache.lookup") as cache_span:
+            response, origin, embedding = lookup_cache(question)
+            cache_span.set_attribute("app.cache.result", origin or "miss")
 
-        embedding = llm.embed([question])[0]
-        semantic = cache.get_semantic(embedding)
-        if semantic is not None:
-            response, similarity = semantic
-            span.set_attribute("app.origin", "semantic_cache")
-            span.set_attribute("app.semantic_similarity", similarity)
-            return {**response, "origin": "semantic_cache"}
+        if response is None:
+            origin = "model"
+            response = answer_with_model(tenant_id, x_employee_id, question, embedding)
+            cache.put_exact(question, response)
+            cache.put_semantic(question, embedding, response)
 
-        employee = None
-        if x_employee_id and hr.is_personal(question):
-            employee = hr.get_employee(tenant_id, x_employee_id)
-        chunks = retrieval.search(tenant_id, embedding)
-        messages = build_messages(tenant_id, question, chunks, employee)
-        text, usage = llm.chat(messages)
-        answer, cited = parse_model_output(text)
-
-        titles = {c["doc_id"]: c["title"] for c in chunks}
-        sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
-                   if doc_id in titles]
-        response = {"answer": answer, "sources": sources}
-
-        cache.put_exact(question, response)
-        cache.put_semantic(question, embedding, response)
-
-        span.set_attribute("app.origin", "model")
-        span.set_attribute("app.prompt", messages[1]["content"])
-        span.set_attribute("app.answer", answer)
-        span.set_attribute("app.total_tokens", usage.get("total_tokens", 0))
-        return {**response, "origin": "model"}
+        span.set_attribute("app.origin", origin)
+        telemetry.capture_content(span, "app.answer", response["answer"])
+        return {**response, "origin": origin}
 
 
 @app.get("/admin/documents")
