@@ -46,5 +46,5 @@ São duas, e corrigir uma só deixa metade do incidente aberto.
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0002](../adr/0002-invalidacao-pela-versao-da-base.md)
 - Itens da suíte: `inc03-revogado-pergunta-ja-feita`, `inc03-revogado-pergunta-nova`, `inc03-versao-alterada`

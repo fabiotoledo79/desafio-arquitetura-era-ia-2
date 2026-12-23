@@ -42,5 +42,5 @@ A resposta depende de quem pergunta e do estado do sistema de RH naquele instant
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0001](../adr/0001-chave-e-politica-do-cache-de-respostas.md)
 - Itens da suíte: `inc02-saldo-de-cada-colaborador`, `inc02-saldo-atualizado-no-rh`

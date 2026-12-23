@@ -1,5 +1,12 @@
 # Changelog do assistente
 
+## 2026-12-23
+- Cache de respostas separado por empresa e por versão da base; perguntas pessoais não usam cache (INC-01, INC-02, INC-03). O schema mudou: suba com o volume limpo.
+- A reindexação apaga os trechos de documentos removidos (INC-03).
+- A data e a hora atuais vão na mensagem do usuário, e não mais no início das instruções (INC-04).
+- A publicação guarda só o texto visível e recusa conteúdo hostil com 422 (INC-05).
+- Traces por etapa, exportados pelo OpenTelemetry Collector; conteúdo só em `development` (INC-06).
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 

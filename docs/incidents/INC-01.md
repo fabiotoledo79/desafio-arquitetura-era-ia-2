@@ -45,6 +45,6 @@ A busca de trechos (`retrieval.py`) filtra por empresa, mas não chega a ser exe
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0001](../adr/0001-chave-e-politica-do-cache-de-respostas.md)
 - Itens da suíte: `inc01-vr-boreal-cache-exato`, `inc01-vr-boreal-cache-semantico`
 - Não regressão relacionada: `cache-mesma-empresa`, `cache-semantico-mesma-empresa`

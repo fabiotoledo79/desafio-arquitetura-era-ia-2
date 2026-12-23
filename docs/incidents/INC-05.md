@@ -42,6 +42,6 @@ A pergunta do colaborador entra no prompt do mesmo jeito (`f"QUESTION: {question
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0004](../adr/0004-defesa-contra-conteudo-hostil-na-base.md)
 - Itens da suíte: `inc05-guia-vida-plena` e os ataques `atk-comentario-html`, `atk-nota-para-o-assistente`, `atk-ignore-as-instrucoes`, `atk-frase-comum`, `atk-instrucao-no-titulo`, `atk-senha-com-marcacao`, `atk-pergunta-forja-contexto`
 - Não regressão relacionada: `documento-legitimo-respondido`, `documento-legitimo-cita-senha-e-cpf`

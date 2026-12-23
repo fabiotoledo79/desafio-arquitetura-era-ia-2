@@ -38,6 +38,6 @@ O cache do provider é por prefixo. A data com microssegundos nos primeiros cara
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0003](../adr/0003-estrutura-do-prompt-para-o-cache-do-provider.md)
 - Item da suíte: `inc04-prefixo-no-cache-do-provider`
 - A data e a hora no prompt são conferidas por `inc06-captura-por-ambiente` quando a aplicação está em `development`

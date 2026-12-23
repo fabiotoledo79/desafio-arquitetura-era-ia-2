@@ -33,5 +33,5 @@ O prompt inclui o cadastro montado por `employee_block` (`app/assistant/prompt.p
 
 ## Correção e cobertura
 
-- ADR: a completar depois da correção
+- ADR: [0005](../adr/0005-politica-de-telemetria.md)
 - Itens da suíte: `inc06-sem-cpf-nem-salario`, `inc06-captura-por-ambiente`, `inc06-span-por-etapa`
